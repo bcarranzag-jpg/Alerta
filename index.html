@@ -1,0 +1,381 @@
+
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ALERTA-TORIBIANA | App de Ayuda Comunitaria</title>
+    <!-- Carga de Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Estilos personalizados para efectos visuales */
+        @keyframes pulse-red {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.7); }
+            50% { box-shadow: 0 0 0 25px rgba(239, 68, 68, 0); }
+        }
+        .pulsing-red {
+            animation: pulse-red 2s infinite;
+        }
+        
+        /* Asegura que el cuerpo ocupe toda la altura */
+        body {
+            min-height: 100vh;
+            background-color: #f7f7f7;
+            font-family: 'Inter', sans-serif;
+        }
+    </style>
+    <!-- Configuración para usar la fuente Inter -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                }
+            }
+        }
+    </script>
+</head>
+<body class="p-4 sm:p-8">
+
+    <div class="max-w-4xl mx-auto bg-white shadow-xl rounded-2xl p-6 md:p-10">
+
+        <!-- Encabezado y Descripción -->
+        <header class="text-center mb-10">
+            <h1 class="text-4xl font-extrabold text-gray-800 tracking-tight">ALERTA-TORIBIANA</h1>
+            <p class="mt-4 text-lg text-gray-600">
+                Es una app de ayuda a personas víctimas de alguna situación como robo, secuestro, peleas, inundaciones, fiestas a alto volumen, incendios y requieran ayuda.
+                <strong>Selecciona el tipo de emergencia para notificar a la comunidad.</strong>
+            </p>
+            <!-- Muestra el ID de usuario para referencia -->
+            <p id="user-id-display" class="mt-2 text-sm text-gray-500 font-mono"></p>
+        </header>
+
+        <!-- Sección de Botones de Alerta -->
+        <section class="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
+            <!-- Botón de Emergencia Crítica (ROJO) -->
+            <button id="btn-red-alert" onclick="sendAlert('Auxilio', 'Robo, Incendio, Secuestro')"
+                    class="bg-red-600 hover:bg-red-700 text-white font-bold py-4 px-3 rounded-xl shadow-lg transition duration-300 transform hover:scale-105 active:scale-95 text-sm sm:text-base">
+                <span class="block text-2xl mb-1">🆘</span>
+                AUXILIO
+            </button>
+
+            <!-- Botón de Alerta de Asistencia (NARANJA) -->
+            <button onclick="sendAlert('Asistencia', ' Apoyo Médico, Policia')"
+                    class="bg-orange-500 hover:bg-orange-600 text-white font-bold py-4 px-3 rounded-xl shadow-lg transition duration-300 transform hover:scale-105 active:scale-95 text-sm sm:text-base">
+                <span class="block text-2xl mb-1">🤝</span>
+                APOYO EN CAMINO
+            </button>
+
+            <!-- Botón de Situación de Riesgo (VERDE) -->
+            <button onclick="sendAlert('Ejecucion', 'Peleas, Fiestas, Vandalismo')"
+                    class="bg-green-600 hover:bg-green-700 text-white font-bold py-4 px-3 rounded-xl shadow-lg transition duration-300 transform hover:scale-105 active:scale-95 text-sm sm:text-base">
+                <span class="block text-2xl mb-1">🤗</span>
+                EJECUTANDO APOYO
+            </button>
+
+            <!-- Botón de Información Comunitaria (AZUL) -->
+            <button onclick="sendAlert('Informativa', 'Servicios, Noticias, Eventos')"
+                    class="bg-blue-500 hover:bg-blue-600 text-white font-bold py-4 px-3 rounded-xl shadow-lg transition duration-300 transform hover:scale-105 active:scale-95 text-sm sm:text-base">
+                <span class="block text-2xl mb-1">📢</span>
+                INFORMATIVA
+            </button>
+        </section>
+
+        <!-- Historial de Alertas de la Comunidad -->
+        <section class="mt-8">
+            <h2 class="text-2xl font-semibold text-gray-800 mb-4 border-b pb-2">Historial de Alertas (Comunidad)</h2>
+            <div id="alert-status" class="bg-indigo-50 border-l-4 border-indigo-400 text-indigo-800 p-4 rounded-lg mb-4">
+                <p>Cargando aplicación y obteniendo ubicación...</p>
+            </div>
+            
+            <!-- Contenedor donde se mostrarán todas las alertas de Firestore -->
+            <div id="alert-history" class="mt-6 space-y-3">
+                <p class="text-center text-gray-500" id="loading-message">Cargando alertas...</p>
+            </div>
+        </section>
+
+    </div>
+
+    <!-- Firebase SDKs y la Lógica de la Aplicación -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-app.js";
+        import { getAuth, signInAnonymously, signInWithCustomToken, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-auth.js";
+        import { getFirestore, doc, addDoc, onSnapshot, collection, query, serverTimestamp } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+        import { setLogLevel } from "https://www.gstatic.com/firebasejs/12.6.0/firebase-firestore.js";
+
+        // Establecer nivel de log para depuración de Firestore
+        setLogLevel('Debug');
+
+        // --- Configuración de Firebase ---
+        const firebaseConfig ={
+            apiKey: "AIzaSyDbvYgiRbZFhN8vsye0tbKHvKO_z4yLkic",
+            authDomain: "alerta-toribiana.firebaseapp.com",
+            projectId: "alerta-toribiana",
+            storageBucket: "alerta-toribiana.firebasestorage.app",
+            messagingSenderId: "601689389460",
+            appId: "1:601689389460:web:b3e42ba951e8b9bb28b781",
+            measurementId: "G-XYB6R76HNE"
+        };
+        
+        const initialAuthToken = typeof __initial_auth_token !== 'undefined' ? __initial_auth_token : null;
+
+        let db;
+        let auth;
+        let userId = null;
+        let isAuthReady = false;
+
+        // Variables globales para la información del usuario y geolocalización
+        let userLocation = { latitude: 'Desconocida', longitude: 'Desconocida' };
+        
+        // Rutas de Firestore
+        const PUBLIC_ALERTS_PATH = "alerts";
+
+        // --- 1. INICIALIZACIÓN Y AUTENTICACIÓN ---
+        async function initializeFirebase() {
+            try {
+                const app = initializeApp(firebaseConfig);
+                db = getFirestore(app);
+                auth = getAuth(app);
+
+                // Manejo de la autenticación
+                if (initialAuthToken) {
+                    await signInWithCustomToken(auth, initialAuthToken);
+                } else {
+                    await signInAnonymously(auth);
+                }
+
+                // Esperar a que la autenticación cambie de estado
+                onAuthStateChanged(auth, (user) => {
+                    if (user) {
+                        userId = user.uid;
+                        isAuthReady = true;
+                        document.getElementById('user-id-display').textContent = `Tu ID de usuario: ${userId.substring(0, 8)}...`;
+                        console.log("Firebase y Auth listos. User ID:", userId);
+                        
+                        // Una vez que el usuario está autenticado, obtener la ubicación e iniciar el listener de alertas
+                        getLocation();
+                        listenForAlerts();
+
+                    } else {
+                        // Si por alguna razón la autenticación falla, usar un ID temporal.
+                        userId = crypto.randomUUID();
+                        isAuthReady = true;
+                        document.getElementById('user-id-display').textContent = `Tu ID de usuario (Temporal): ${userId.substring(0, 8)}...`;
+                        getLocation();
+                    }
+                });
+
+            } catch (e) {
+                console.error("Error al inicializar Firebase:", e);
+                document.getElementById('alert-status').innerHTML = `<p class="text-red-600 font-bold">❌ Error Crítico: No se pudo conectar con la base de datos.</p>`;
+            }
+        }
+
+
+        // --- 2. OBTENCIÓN DE LA UBICACIÓN ---
+        function getLocation() {
+            // Coordenadas de respaldo (Lima, Perú: -12.0464, -77.0428)
+            const fallbackLocation = { latitude: '-12.0464', longitude: '-77.0428' };
+
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(
+                    (position) => {
+                        // Éxito: se obtiene la ubicación real
+                        userLocation.latitude = position.coords.latitude;
+                        userLocation.longitude = position.coords.longitude;
+                        document.getElementById('alert-status').innerHTML = `<p class="font-bold text-green-700">✅ Ubicación obtenida. Listo para enviar alertas.</p>`;
+                        console.log("Ubicación REAL obtenida:", userLocation);
+                    },
+                    (error) => {
+                        // Fracaso: Incluye el error de "permissions policy"
+                        console.error("Error al obtener la ubicación (Código:", error.code, "):", error.message);
+                        
+                        // Usar la ubicación de respaldo
+                        userLocation = fallbackLocation;
+                        document.getElementById('alert-status').innerHTML = `
+                            <p class="text-yellow-600 font-bold">⚠️ Advertencia: Ubicación simulada.</p>
+                            <p class="text-sm">La geolocalización está bloqueada. Usando coordenadas de respaldo para demostración.</p>
+                        `;
+                        console.log("Usando ubicación de respaldo:", userLocation);
+                    },
+                    {
+                        enableHighAccuracy: true,
+                        timeout: 5000,
+                        maximumAge: 0
+                    }
+                );
+            } else {
+                // Navegador no soporta Geolocalización
+                console.error("Geolocalización no soportada por el navegador.");
+                userLocation = fallbackLocation;
+                document.getElementById('alert-status').innerHTML = `
+                    <p class="text-red-600 font-bold">⚠️ Error: Geolocalización no soportada. Usando coordenadas de respaldo.</p>
+                `;
+            }
+        }
+
+
+        // --- 3. FUNCIÓN PRINCIPAL PARA ENVIAR ALERTA (Firestore) ---
+        async function sendAlert(alertType, defaultDescription) {
+            if (!isAuthReady) {
+                document.getElementById('alert-status').innerHTML = `<p class="text-red-600 font-bold">Cargando... espera un momento antes de enviar la alerta.</p>`;
+                return;
+            }
+
+            const details = prompt(`Tipo de Alerta: ${alertType}\n\nIngresa detalles adicionales (ejemplo: ${defaultDescription}):`, defaultDescription);
+
+            if (details === null || details.trim() === "") {
+                document.getElementById('alert-status').innerHTML = `<p class="text-gray-500">Alerta de ${alertType} cancelada.</p>`;
+                return;
+            }
+
+            // Activar el pulso del botón al enviar la alerta Crítica
+            if (alertType === 'Crítica') {
+                document.getElementById('btn-red-alert').classList.add('pulsing-red'); 
+            }
+
+            document.getElementById('alert-status').innerHTML = `<p class="font-bold text-blue-600">Enviando alerta de ${alertType}...</p>`;
+
+            const alertData = {
+                victimId: userId,
+                alertType: alertType,
+                details: details,
+                latitude: userLocation.latitude,
+                longitude: userLocation.longitude,
+                // serverTimestamp asegura que el servidor de Firebase registre el momento exacto
+                timestamp: serverTimestamp(), 
+            };
+
+            try {
+                await addDoc(collection(db, PUBLIC_ALERTS_PATH), alertData);
+
+                document.getElementById('alert-status').innerHTML = `<p class="font-bold text-green-600">¡Alerta de ${alertType} enviada con éxito a la comunidad!</p>`;
+                
+            } catch (error) {
+                console.error("Error al guardar la alerta en Firestore:", error);
+                document.getElementById('alert-status').innerHTML = `<p class="font-bold text-red-600">❌ Error al enviar la alerta. Verifica la consola.</p>`;
+            }
+
+            // Quitar el efecto de pulso después de 5 segundos si se usó
+            if (alertType === 'Crítica') {
+                setTimeout(() => {
+                    document.getElementById('btn-red-alert').classList.remove('pulsing-red');
+                }, 5000); 
+            }
+        }
+        
+        window.sendAlert = sendAlert; // Exponer la función globalmente
+
+
+        // --- 4. RENDERIZACIÓN DE ALERTAS EN TIEMPO REAL ---
+
+        // Crea el elemento HTML para una sola alerta
+        function createAlertElement(alert) {
+            let colorClass = '';
+            let icon = '';
+            let borderColor = '';
+
+            if (alert.alertType === 'Crítica') {
+                colorClass = 'text-red-700 font-extrabold';
+                icon = '🚨';
+                borderColor = 'border-red-500';
+            } else if (alert.alertType === 'Asistencia') {
+                colorClass = 'text-orange-600 font-bold';
+                icon = '🆘';
+                borderColor = 'border-orange-500';
+            } else if (alert.alertType === 'Riesgo') {
+                colorClass = 'text-green-600';
+                icon = '⚠️';
+                borderColor = 'border-green-500';
+            } else {
+                colorClass = 'text-blue-600';
+                icon = '📢';
+                borderColor = 'border-blue-500';
+            }
+
+            // Formatear el timestamp (si existe, ya que al crearla es un ServerTimestamp)
+            let formattedTime = 'Enviando...';
+            if (alert.timestamp && alert.timestamp.toDate) {
+                formattedTime = alert.timestamp.toDate().toLocaleString('es-ES', { 
+                    hour: '2-digit', 
+                    minute: '2-digit', 
+                    year: 'numeric', 
+                    month: '2-digit', 
+                    day: '2-digit' 
+                });
+            } else if (typeof alert.timestamp === 'string') {
+                 formattedTime = alert.timestamp;
+            }
+
+            // Enlace de Google Maps
+            const googleMapsUrl = `https://www.google.com/maps/search/?api=1&query=${alert.latitude},${alert.longitude}`;
+            const mapLink = alert.latitude !== 'Desconocida' 
+                ? `<a href="${googleMapsUrl}" target="_blank" class="text-indigo-600 hover:text-indigo-800 underline font-medium text-sm">Ver Ubicación</a>`
+                : `<span class="text-red-500 text-sm">Ubicación Desconocida</span>`;
+
+
+            return `
+                <div class="bg-white p-4 border-l-4 ${borderColor} shadow-md rounded-lg">
+                    <div class="flex items-center justify-between mb-2">
+                        <span class="text-xl ${colorClass}">${icon} ${alert.alertType.toUpperCase()}</span>
+                        <span class="text-xs text-gray-500">${formattedTime}</span>
+                    </div>
+                    <p class="text-sm text-gray-700 font-semibold">${alert.details}</p>
+                    <div class="flex justify-between items-center mt-2 pt-2 border-t border-gray-100">
+                        <span class="text-xs text-gray-400">ID Víctima: ${alert.victimId.substring(0, 8)}...</span>
+                        ${mapLink}
+                    </div>
+                </div>
+            `;
+        }
+
+        // --- 5. ESCUCHA DE ALERTAS EN TIEMPO REAL ---
+        function listenForAlerts() {
+            const historyContainer = document.getElementById('alert-history');
+            const loadingMessage = document.getElementById('loading-message');
+            
+            // Si el mensaje de carga existe, lo ocultamos/eliminamos al iniciar la escucha
+            if (loadingMessage) {
+                 loadingMessage.remove();
+            }
+
+            const alertsQuery = query(collection(db, PUBLIC_ALERTS_PATH));
+            
+            // onSnapshot se mantiene escuchando los cambios
+            onSnapshot(alertsQuery, (snapshot) => {
+                const alerts = [];
+                snapshot.forEach(doc => {
+                    alerts.push({ id: doc.id, ...doc.data() });
+                });
+                
+                // Ordenar por timestamp descendente para ver las más recientes primero
+                alerts.sort((a, b) => {
+                    // Los ServerTimestamp pueden no estar disponibles inmediatamente (son objetos), 
+                    // así que manejamos el caso de que sean nulos o no tengan toDate()
+                    const timeA = a.timestamp && a.timestamp.toDate ? a.timestamp.toDate().getTime() : 0;
+                    const timeB = b.timestamp && b.timestamp.toDate ? b.timestamp.toDate().getTime() : 0;
+                    return timeB - timeA;
+                });
+                
+                // Limpiar el contenedor y añadir las nuevas alertas
+                historyContainer.innerHTML = '';
+                if (alerts.length === 0) {
+                    historyContainer.innerHTML = '<p class="text-center text-gray-500">Aún no hay alertas en la comunidad. ¡Sé el primero en reportar!</p>';
+                } else {
+                    alerts.forEach(alert => {
+                        historyContainer.innerHTML += createAlertElement(alert);
+                    });
+                }
+            }, (error) => {
+                console.error("Error al escuchar alertas en tiempo real:", error);
+                historyContainer.innerHTML = `<p class="text-red-600 font-bold">❌ Error al cargar el historial de alertas.</p>`;
+            });
+        }
+        
+        // Iniciar la aplicación de Firebase
+        initializeFirebase();
+
+    </script>
+</body>
+</html>
